@@ -128,7 +128,7 @@ Precision, recall, and F1 need known relevant outcomes, so they will measure whe
 3. [x] Update Product Discovery with the selected method and its three top-5 metrics; add a five-model comparison chart and responsive score cards with holdout context to Explore behavior. Use the selected model's neighbor list for product results.
 4. [x] Update the existing standalone notebook with the same five methods and temporal protocol, export the app recommendation artifacts, and rebuild saved outputs. Keep local and Colab dataset selection/upload behavior.
 5. [x] Replace the launcher menu with one default path: create/check the project virtual environment, install requirements, validate the CSV, run `train_models.py --ensure`, then launch Streamlit. Update README instructions and explain the separate notebook workflow.
-6. [ ] Run training and ensure twice, execute the notebook top-to-bottom, check the exported artifacts, exercise product search and all app pages, inspect desktop and phone screenshots, and check logs/console output. Review `git diff --check`, commit the completed changes, and push `main` to the configured GitHub repository.
+6. [x] Run training and ensure twice, execute the notebook top-to-bottom, check the exported artifacts, exercise product search and all app pages, inspect desktop and phone screenshots, and check logs/console output. Review `git diff --check`, commit the completed changes, and push `main` to the configured GitHub repository.
 
 ### Completion criteria
 
@@ -143,5 +143,5 @@ Precision, recall, and F1 need known relevant outcomes, so they will measure whe
 - The 60-day temporal evaluation used 1,703 eligible customers. Jaccard similarity was selected: Precision@5 8.5%, Recall@5 3.1%, and macro F1@5 3.4%; it led the other four methods on F1@5. Results are model-quality measurements, not guarantees for individual recommendations.
 - The latest 147 products in the holdout had no training-period history and are reported as cold-start items. Future transactions are not used to fit or select each candidate's product similarities.
 - Overview and Explore now provide data-driven written readouts alongside their charts. The notebook prints the corresponding interpretation for EDA, RFM distributions, KMeans diagnostics/personas, shopper correlations, the similarity heatmap, and each recommendation model.
-- Desktop and 390-pixel phone screenshots were reviewed after the final chart/UI changes. The launcher run and browser flows succeeded; the final notebook executed 29 code cells without errors. The `main` push is the remaining completion step.
+- Desktop and 390-pixel phone screenshots were reviewed after the final chart/UI changes. The launcher run and browser flows succeeded; the final notebook executed 29 code cells without errors. Commit `f69ce9a` is published on GitHub `main`.
 
