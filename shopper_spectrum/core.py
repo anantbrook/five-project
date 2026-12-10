@@ -14,7 +14,7 @@ from scipy import sparse
 
 RFM_FEATURES = ["Recency", "Frequency", "Monetary"]
 SEGMENT_NAMES = ["High-Value", "Regular", "Occasional", "At-Risk"]
-ARTIFACT_SCHEMA_VERSION = 1
+ARTIFACT_SCHEMA_VERSION = 2
 
 
 def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
@@ -238,33 +238,10 @@ def predict_segment(bundle: dict[str, Any], recency: int, frequency: int, moneta
 
 
 def build_recommendation_matrix(clean: pd.DataFrame) -> tuple[pd.DataFrame, sparse.csr_matrix]:
-    """Build a sparse item-by-customer purchase-frequency matrix for cosine CF."""
-    catalog = (
-        clean.groupby("Description", as_index=False, observed=True)
-        .agg(
-            transaction_count=("InvoiceNo", "nunique"),
-            units_sold=("Quantity", "sum"),
-            revenue=("Sales", "sum"),
-        )
-        .sort_values("Description", kind="stable")
-        .reset_index(drop=True)
-    )
-    customer_ids = pd.Index(sorted(clean["CustomerID"].dropna().unique()))
-    pairs = (
-        clean.groupby(["Description", "CustomerID"], as_index=False, observed=True)
-        .agg(purchase_count=("InvoiceNo", "nunique"))
-    )
-    product_index = pd.Series(np.arange(len(catalog)), index=catalog["Description"].astype(str))
-    customer_index = pd.Series(np.arange(len(customer_ids)), index=customer_ids.astype(str))
-    rows = pairs["Description"].astype(str).map(product_index).to_numpy(dtype="int32")
-    cols = pairs["CustomerID"].astype(str).map(customer_index).to_numpy(dtype="int32")
-    values = np.log1p(pairs["purchase_count"].to_numpy(dtype="float64"))
-    matrix = sparse.csr_matrix(
-        (values, (rows, cols)), shape=(len(catalog), len(customer_ids)), dtype="float64"
-    )
-    norms = np.sqrt(matrix.multiply(matrix).sum(axis=1)).A1
-    inverse_norms = np.divide(1.0, norms, out=np.zeros_like(norms), where=norms > 0)
-    matrix = sparse.diags(inverse_norms).dot(matrix).tocsr()
+    """Build the normalized sparse item-by-customer matrix used by the recommenders."""
+    from .recommenders import build_purchase_matrix
+
+    catalog, matrix, _ = build_purchase_matrix(clean)
     return catalog, matrix
 
 
@@ -273,8 +250,9 @@ def recommend_products(
     catalog: pd.DataFrame,
     item_customer_matrix: sparse.csr_matrix,
     limit: int = 5,
+    neighbors: pd.DataFrame | None = None,
 ) -> tuple[str | None, pd.DataFrame, list[str]]:
-    """Return nearest products by cosine similarity, with tolerant name lookup."""
+    """Return saved model neighbors or legacy cosine neighbors with tolerant lookup."""
     from difflib import get_close_matches
 
     query = " ".join(query.split())
@@ -294,12 +272,41 @@ def recommend_products(
         index = int(matches.index[0])
 
     selected_name = names[index]
+    if neighbors is not None:
+        matching = neighbors.loc[
+            neighbors["query_description"].astype(str).eq(selected_name)
+        ].sort_values("rank", kind="stable").head(limit)
+        if matching.empty:
+            return selected_name, pd.DataFrame(), suggestions
+        products = catalog.copy()
+        products["Description"] = products["Description"].astype(str)
+        results = matching.merge(
+            products,
+            left_on="recommended_description",
+            right_on="Description",
+            how="left",
+            sort=False,
+        )
+        results = results.dropna(subset=["Description"]).sort_values("rank", kind="stable")
+        results = results[
+            [
+                "Description",
+                "similarity_score",
+                "ranking_basis",
+                "transaction_count",
+                "units_sold",
+                "revenue",
+            ]
+        ]
+        return selected_name, results.reset_index(drop=True), suggestions
+
     scores = (item_customer_matrix.getrow(index) @ item_customer_matrix.transpose()).toarray().ravel()
     scores[index] = -1.0
     take = np.argsort(scores)[::-1]
     take = [int(i) for i in take if scores[i] > 0][:limit]
     results = catalog.iloc[take][["Description", "transaction_count", "units_sold", "revenue"]].copy()
-    results.insert(1, "cosine_similarity", scores[take])
+    results.insert(1, "similarity_score", scores[take])
+    results.insert(2, "ranking_basis", "model_similarity")
     return selected_name, results.reset_index(drop=True), suggestions
 
 
@@ -311,6 +318,8 @@ def artifact_paths(artifact_dir: str | Path) -> dict[str, Path]:
         "matrix": folder / "item_customer_matrix.npz",
         "metrics": folder / "cluster_metrics.csv",
         "profiles": folder / "cluster_profiles.csv",
+        "recommendation_metrics": folder / "recommendation_metrics.csv",
+        "product_neighbors": folder / "product_neighbors.csv",
         "manifest": folder / "manifest.json",
     }
 
@@ -327,9 +336,11 @@ def artifact_bundle_is_current(source_path: str | Path, artifact_dir: str | Path
         manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
         versions = manifest.get("versions", {})
         import sklearn
+        from .recommenders import RECOMMENDER_VERSION
 
         return (
             manifest.get("artifact_schema_version") == ARTIFACT_SCHEMA_VERSION
+            and manifest.get("recommender_version") == RECOMMENDER_VERSION
             and manifest.get("source_sha256") == sha256_file(source)
             and versions.get("python") == platform.python_version()
             and versions.get("numpy") == np.__version__
@@ -357,6 +368,11 @@ def save_artifacts(
     rfm, reference_date = build_rfm(clean)
     bundle, assignments, metrics, profiles = fit_segmentation(rfm, reference_date)
     catalog, matrix = build_recommendation_matrix(clean)
+    from .recommenders import RECOMMENDER_VERSION, benchmark_recommenders
+
+    recommendation_metrics, product_neighbors, recommendation_summary = benchmark_recommenders(
+        clean, catalog, matrix
+    )
     paths = artifact_paths(artifact_dir)
     paths["segmentation"].parent.mkdir(parents=True, exist_ok=True)
     # A missing manifest marks an incomplete write; the app only loads a complete set.
@@ -366,16 +382,20 @@ def save_artifacts(
     sparse.save_npz(paths["matrix"], matrix)
     metrics.to_csv(paths["metrics"], index=False)
     profiles.to_csv(paths["profiles"], index=False)
+    recommendation_metrics.to_csv(paths["recommendation_metrics"], index=False)
+    product_neighbors.to_csv(paths["product_neighbors"], index=False, float_format="%.8f")
     import sklearn
 
     manifest = {
         "artifact_schema_version": ARTIFACT_SCHEMA_VERSION,
+        "recommender_version": RECOMMENDER_VERSION,
         "clean_transaction_rows": int(len(clean)),
         "customers": int(rfm["CustomerID"].nunique()),
         "products": int(len(catalog)),
         "reference_date": reference_date.isoformat(),
         "n_clusters": int(bundle["n_clusters"]),
         "segment_labels": list(SEGMENT_NAMES),
+        "recommendation_model": recommendation_summary,
         "source_name": source.name if source is not None else None,
         "source_size_bytes": source_size,
         "source_sha256": source_digest,
@@ -390,6 +410,9 @@ def save_artifacts(
     return {
         "metrics": metrics,
         "profiles": profiles,
+        "recommendation_metrics": recommendation_metrics,
+        "product_neighbors": product_neighbors,
+        "recommendation_summary": recommendation_summary,
         "manifest": manifest,
         "paths": paths,
     }

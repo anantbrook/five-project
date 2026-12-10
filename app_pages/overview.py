@@ -1,5 +1,6 @@
 """Executive overview of the retail dataset and customer analytics."""
 
+import pandas as pd
 import streamlit as st
 
 from app_pages.common import (
@@ -28,6 +29,47 @@ metric_columns[3].metric("Products", f"{summary['products']:,}", border=True)
 st.caption(
     f"{DATA_PATH.name} · {summary['date_start']:%b %d, %Y} – {summary['date_end']:%b %d, %Y} "
     f"· {summary['countries']:,} customer markets · sales use the source dataset's currency units"
+)
+
+complete_monthly = analytics["monthly"].copy()
+latest_month = complete_monthly.iloc[-1]["Month"]
+latest_date = summary["date_end"]
+latest_month_is_partial = latest_date.day < latest_date.days_in_month
+if latest_month_is_partial:
+    complete_monthly = complete_monthly.loc[complete_monthly["Month"].ne(latest_month)]
+top_market_share = summary["top_country_transactions"] / max(summary["invoices"], 1)
+if complete_monthly.empty:
+    sales_readout = "No complete calendar month is available yet for a fair month-to-month comparison."
+else:
+    peak_month = complete_monthly.loc[complete_monthly["Revenue"].idxmax()]
+    sales_readout = (
+        f"The highest complete month was {pd.Timestamp(peak_month['Month']):%B %Y} "
+        f"at £{peak_month['Revenue']:,.0f}."
+    )
+if latest_month_is_partial:
+    sales_readout += f" The final month is partial through {latest_date:%b %d}; compare complete months when judging changes."
+else:
+    sales_readout += f" The latest month is complete through {latest_date:%b %d}."
+with st.container(border=True):
+    st.subheader("What the data is saying", icon=":material/auto_awesome:")
+    insight_cols = st.columns(3, gap="medium")
+    insight_cols[0].markdown(
+        f"**Repeat behavior**\n\n{summary['repeat_rate']:.1%} of customers placed more than one invoice. "
+        f"Median customer spend is £{summary['median_customer_spend']:,.0f}; the top 10% spend at least "
+        f"£{summary['p90_customer_spend']:,.0f}, so typical and high-value customers differ substantially."
+    )
+    insight_cols[1].markdown(
+        f"**Market concentration**\n\n{summary['top_country']} contributed "
+        f"{summary['top_country_transactions']:,} invoices ({top_market_share:.1%} of all invoices). "
+        f"The next market is much smaller, so these results mainly describe {summary['top_country']} purchasing behavior."
+    )
+    insight_cols[2].markdown(
+        f"**Observed sales pattern**\n\n{sales_readout}"
+    )
+st.caption(
+    f"**Data quality:** {summary['clean_sales_lines']:,} valid positive transaction lines remain from "
+    f"{analytics['audit']['rows']:,} source rows ({summary['clean_sales_lines'] / analytics['audit']['rows']:.1%}) "
+    "after duplicate, missing-field, cancellation, invalid-date, quantity, and price filters."
 )
 
 st.subheader("A view of the business", icon=":material/monitoring:")
@@ -136,6 +178,19 @@ with profile_col.container(border=True):
         render_segment_profile_cards(assets["profiles"])
     else:
         st.caption("Generate the model artifacts once to see customer counts and average RFM values by segment.")
+
+if assets is not None:
+    profiles = assets["profiles"].copy()
+    largest = profiles.loc[profiles["Customers"].idxmax()]
+    high_value = profiles.loc[profiles["Segment"].astype(str).eq("High-Value")].iloc[0]
+    total = int(profiles["Customers"].sum())
+    st.caption(
+        f"**Segment readout:** {largest['Segment']} is the largest group "
+        f"({int(largest['Customers']):,}, {largest['Customers'] / total:.1%}). "
+        f"High-Value customers average {high_value['Recency']:.0f} days since purchase, "
+        f"{high_value['Frequency']:.1f} invoices, and £{high_value['Monetary']:,.0f} spend. "
+        "These are descriptive cluster profiles, not fixed rules for individual shoppers."
+    )
 
 st.subheader("From insight to action", icon=":material/arrow_outward:")
 explore_col, segment_col, recommend_col = st.columns(3, gap="medium")

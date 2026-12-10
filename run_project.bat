@@ -27,48 +27,31 @@ if errorlevel 1 (
     exit /b 1
 )
 
+if not exist "%CD%\online_retail.csv" (
+    echo online_retail.csv was not found beside run_project.bat.
+    echo Put the project data file in this folder, then run this launcher again.
+    pause
+    exit /b 1
+)
+
 echo Checking project dependencies...
 "%VENV_PY%" -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto :failed
 
-:menu
 echo.
 echo Shopper Spectrum
-echo [1] Launch dashboard
-echo [2] Train or refresh model artifacts
-echo [3] Open analysis notebook
-echo [4] Exit
-choice /c 1234 /n /m "Choose an option: "
-if errorlevel 4 goto :done
-if errorlevel 3 goto :notebook
-if errorlevel 2 goto :train
-if errorlevel 1 goto :dashboard
-
-:dashboard
+echo Preparing segmentation and recommendation models when needed...
 "%VENV_PY%" train_models.py --ensure
 if errorlevel 1 goto :failed
+echo.
+echo Starting the Shopper Spectrum dashboard. Keep this window open while using the app.
 "%VENV_PY%" -m streamlit run app.py
 if errorlevel 1 goto :failed
-goto :menu
-
-:train
-"%VENV_PY%" train_models.py
-if errorlevel 1 goto :failed
-pause
-goto :menu
-
-:notebook
-"%VENV_PY%" -m notebook output\jupyter-notebook\shopper_spectrum_analysis.ipynb
-if errorlevel 1 goto :failed
-goto :menu
+endlocal
+exit /b 0
 
 :failed
 echo.
 echo The command did not complete. Check the message above and confirm you have an internet connection for package installation.
 pause
 exit /b 1
-
-:done
-endlocal
-exit /b 0
-

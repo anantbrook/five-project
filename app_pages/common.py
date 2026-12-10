@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +119,10 @@ def load_overview_analytics(path: str, modified_ns: int) -> dict[str, Any]:
         "average_invoice": revenue / invoices if invoices else 0.0,
         "repeat_customers": repeat_customers,
         "repeat_rate": repeat_customers / customers if customers else 0.0,
+        "median_customer_spend": float(rfm["Monetary"].median()),
+        "p90_customer_spend": float(rfm["Monetary"].quantile(0.90)),
+        "median_customer_recency": float(rfm["Recency"].median()),
+        "median_customer_frequency": float(rfm["Frequency"].median()),
         "date_start": clean["InvoiceDate"].min(),
         "date_end": clean["InvoiceDate"].max(),
         "top_country": str(top_country["Country"]),
@@ -174,6 +179,21 @@ def load_exploration_analytics(path: str, modified_ns: int) -> dict[str, Any]:
     transaction_value = clean.groupby("InvoiceNo", observed=True)["Sales"].sum()
     customer_value = clean.groupby("CustomerID", observed=True)["Sales"].sum()
     rfm, reference_date = build_rfm(clean)
+    spend_summary = {
+        "invoice_median": float(transaction_value.median()),
+        "invoice_p90": float(transaction_value.quantile(0.90)),
+        "invoice_mean": float(transaction_value.mean()),
+        "customer_median": float(customer_value.median()),
+        "customer_p90": float(customer_value.quantile(0.90)),
+        "customer_mean": float(customer_value.mean()),
+    }
+    rfm_summary = {
+        feature: {
+            "median": float(rfm[feature].median()),
+            "p90": float(rfm[feature].quantile(0.90)),
+        }
+        for feature in ("Recency", "Frequency", "Monetary")
+    }
     rfm_histograms = {
         ("Recency", False): _histogram(rfm["Recency"], "Customers", "Recency (days)", log_scale=False),
         ("Frequency", True): _histogram(rfm["Frequency"], "Customers", "Invoice frequency", log_scale=True),
@@ -188,6 +208,8 @@ def load_exploration_analytics(path: str, modified_ns: int) -> dict[str, Any]:
         "rfm": rfm,
         "reference_date": reference_date,
         "rfm_histograms": rfm_histograms,
+        "spend_summary": spend_summary,
+        "rfm_summary": rfm_summary,
     }
 
 
@@ -240,6 +262,11 @@ def load_model_assets(artifact_dir: str, marker: tuple[int, ...]) -> dict[str, A
         "matrix": sparse.load_npz(paths["matrix"]).tocsr(),
         "metrics": pd.read_csv(paths["metrics"]),
         "profiles": pd.read_csv(paths["profiles"]),
+        "recommendation_metrics": pd.read_csv(paths["recommendation_metrics"]),
+        "product_neighbors": pd.read_csv(paths["product_neighbors"]),
+        "recommendation_summary": json.loads(paths["manifest"].read_text(encoding="utf-8"))[
+            "recommendation_model"
+        ],
     }
 
 
@@ -278,7 +305,7 @@ def ensure_model_assets(clean: pd.DataFrame) -> dict[str, Any] | None:
         icon=":material/model_training:",
         key="generate_model_artifacts",
     ):
-        with st.spinner("Fitting the RFM clusters and product similarity model..."):
+        with st.spinner("Evaluating five product models and fitting the customer segments..."):
             try:
                 save_artifacts(clean, ARTIFACT_DIR, source_path=DATA_PATH)
             except RuntimeError as exc:

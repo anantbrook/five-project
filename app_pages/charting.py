@@ -104,6 +104,50 @@ def histogram_options(data: pd.DataFrame, value_column: str, count_column: str) 
     }
 
 
+def recommender_metrics_options(data: pd.DataFrame) -> dict[str, object]:
+    """Compare five recommendation methods on the same held-out purchase window."""
+    metric_columns = {
+        "precision_at_5": "Precision@5",
+        "recall_at_5": "Recall@5",
+        "f1_at_5": "F1@5",
+    }
+    source = data[["model", *metric_columns]].rename(
+        columns={"model": "Recommendation model", **metric_columns}
+    )
+    # The held-out scores are small, so use the metric range to keep differences
+    # readable instead of flattening every bar against a 100% axis.
+    metric_max = float(source[list(metric_columns.values())].max().max())
+    axis_max = min(1.0, max(0.05, metric_max * 1.2))
+    return {
+        "animationDuration": 450,
+        "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "valueFormatter": "percent"},
+        "legend": {"top": 0},
+        "grid": {"left": 14, "right": 24, "top": 38, "bottom": 20, "containLabel": True},
+        "dataset": {"source": source},
+        "xAxis": {
+            "type": "value",
+            "min": 0,
+            "max": axis_max,
+            "axisLabel": {"formatter": "percent"},
+        },
+        "yAxis": {
+            "type": "category",
+            "inverse": True,
+            "axisLabel": {"width": 210, "overflow": "truncate", "interval": 0},
+            "axisTick": {"show": False},
+        },
+        "series": [
+            {
+                "type": "bar",
+                "name": label,
+                "encode": {"x": label, "y": "Recommendation model"},
+                "barMaxWidth": 14,
+            }
+            for label in metric_columns.values()
+        ],
+    }
+
+
 def segment_scatter_options(data: pd.DataFrame) -> dict[str, object]:
     """Create a semantic-color scatter plot with one series per RFM persona."""
     order = ["High-Value", "Regular", "Occasional", "At-Risk"]

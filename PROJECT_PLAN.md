@@ -49,7 +49,7 @@ flowchart LR
    - Streamlit pages: overview/data quality, EDA, segment prediction, and product recommendations; model setup is available from the overview when artifacts are missing or stale.
    - Use theme-aware ECharts for interactive time series and cluster diagnostics, while retaining native Streamlit controls and responsive cards.
    - Notebook: self-contained local/Colab analysis with CSV discovery/upload, plots, evaluation, and app-compatible artifact export.
-   - Windows launcher: create `.venv`, install requirements, then train, launch the app, or open the notebook.
+   - Windows launcher: create `.venv`, install requirements, ensure current artifacts, and launch the app in one flow.
 
 ## Brief and screenshot review
 
@@ -79,10 +79,11 @@ Review of the current notebook outputs and app screenshots found:
 ## Review verification
 
 - The DOCX was rendered to nine pages and all nine page images, both embedded app screenshots, the existing dashboard screenshots, and each notebook chart were reviewed. The customer screenshot example is reported honestly as `Regular` by the current model when its monetary value is far outside the observed range.
-- The 30-cell notebook was executed twice after the analysis changes. It completed with no cell errors and saved its charts and app-compatible model artifacts. `python train_models.py --ensure` confirmed that the saved artifacts match the bundled CSV and installed package versions.
+- The updated 43-cell notebook was executed top-to-bottom after adding data readouts. All 29 code cells completed with no cell errors and saved charts plus app-compatible artifacts. `python train_models.py --ensure` confirmed that artifacts match the bundled CSV and installed package versions.
 - The Streamlit app was exercised through its sidebar on all four pages. The sample product returns five ranked products; an unknown name shows close catalog suggestions; the typical RFM input returns a segment; and the supplied extreme monetary input returns a segment with an extrapolation warning.
 - Light and dark theme screenshots were reviewed on desktop. The 390-pixel phone layout was checked for the prediction form, recommendation cards, overview charts/profiles, and numbered similarity heatmap; the page has no horizontal overflow.
-- A fresh browser session recorded no console errors while loading the overview and navigating to Explore. The Windows launcher, requirements, README, and portable notebook entry points were reviewed.
+- The latest desktop Overview screenshot with its data summary and the Explore benchmark screenshot were reviewed. At 390-pixel width, the Overview and benchmark have no horizontal overflow; each of the five recommendation methods fits in a readable model card.
+- The one-click Windows launcher was run end-to-end: requirements passed, current artifacts were recognized without retraining, and Streamlit started on port 8501. The launched app returned five recommendations for the brief's beaker example and correctly labeled the extreme monetary input as an extrapolation. A fresh browser session navigated through the app pages with zero console errors.
 
 ## Implementation sequence
 
@@ -99,5 +100,48 @@ Review of the current notebook outputs and app screenshots found:
 - Re-running with unchanged data recognizes current artifacts; changing the CSV invalidates them.
 - The notebook executes top-to-bottom and writes artifacts the app can load.
 - All Streamlit pages load, segment prediction returns a label, and product search returns up to five neighbors.
-- `run_project.bat` reaches its menu and each launch path uses the project-local environment.
+- `run_project.bat` completes setup, checks model artifacts, and launches the app using the project-local environment.
+
+## Recommendation benchmark and one-click launch plan
+
+### Review findings
+
+- The nine-page project brief requires the four RFM personas, five product recommendations, a working Streamlit prediction flow, a portable notebook, and evaluation. It does not provide supervised class labels for recommendation outcomes.
+- The two embedded legacy screenshots show five neighbors for `GREEN VINTAGE SPOT BEAKER` and a segmentation example with Recency `325`, Frequency `1`, Monetary `765322.00`. The current app should keep its model output and disclose the extreme monetary extrapolation rather than hardcode the old example label.
+- The current dashboard preview and recent desktop/phone screenshots show the existing theme, responsive customer cards, charts, and numbered phone heatmap are in good shape. The recommendation page currently reports cosine only and has no held-out precision/recall/F1 comparison.
+- The current notebook has 30 cells and its saved plot output for the top-country/top-product chart is stale: it still shows all category labels crowded together despite the source cell filtering those categories. Regenerate notebook outputs as part of the work.
+- A quick temporal split of the cleaned source data (392,692 rows, dates Dec 1, 2022 to Dec 9, 2023) at 60 days before the latest timestamp yields 277,534 training rows, 115,158 future rows, and 1,790 customers present in both periods. Of these, 1,703 have at least one previously unseen-to-that-customer future product that exists in training; 147 future products are cold-start items absent from training.
+
+### Evaluation decision
+
+Precision, recall, and F1 need known relevant outcomes, so they will measure whether product recommendations recover customers' purchases in a later time period. They will not be computed against KMeans clusters or labels invented from RFM.
+
+1. Hold out the last 60 days of valid transactions. Build every model and its product catalog from training-period purchases only.
+2. For each eligible customer, query from products in that customer's most recent training invoice; evaluate against distinct future products the customer had not bought before and that the training catalog can recommend. Exclude all previously purchased products from the recommendation list. Report the cold-start count separately.
+3. Compare five item-based methods: the current log-frequency weighted cosine baseline, binary cosine, Jaccard similarity, shopper-activity IDF weighted cosine, and TruncatedSVD item-embedding cosine.
+4. Report macro Precision@5, Recall@5, and per-customer macro F1@5 for each method, along with the evaluation population and split date. Select by F1@5, then Recall@5 and Precision@5 as deterministic tie-breakers; refit the winner on all valid history for app use.
+
+### Implementation sequence
+
+1. [x] Add shared sparse item-model, temporal-holdout evaluation, ranking, and recommendation artifact functions. Bump the artifact schema and make freshness checks require the evaluation table and full-catalog top-neighbor export.
+2. [x] Extend CLI training and Streamlit setup to save the selected model's leaderboard and top neighbors. Keep the existing segmentation and similarity-heatmap artifacts intact.
+3. [x] Update Product Discovery with the selected method and its three top-5 metrics; add a five-model comparison chart and responsive score cards with holdout context to Explore behavior. Use the selected model's neighbor list for product results.
+4. [x] Update the existing standalone notebook with the same five methods and temporal protocol, export the app recommendation artifacts, and rebuild saved outputs. Keep local and Colab dataset selection/upload behavior.
+5. [x] Replace the launcher menu with one default path: create/check the project virtual environment, install requirements, validate the CSV, run `train_models.py --ensure`, then launch Streamlit. Update README instructions and explain the separate notebook workflow.
+6. [ ] Run training and ensure twice, execute the notebook top-to-bottom, check the exported artifacts, exercise product search and all app pages, inspect desktop and phone screenshots, and check logs/console output. Review `git diff --check`, commit the completed changes, and push `main` to the configured GitHub repository.
+
+### Completion criteria
+
+- All five recommenders are evaluated without using future transactions during fitting; Precision@5, Recall@5, and F1@5 are finite, clearly defined, and displayed with split/population context.
+- The highest-ranked model is refit on all cleaned data; product lookup returns up to five neighbors with close-match suggestions for unknown input.
+- CLI and app setup produce a complete current artifact bundle and skip retraining when source and runtime are unchanged.
+- The standalone notebook runs in the local project and Colab, has no stale outputs/errors, and produces app-compatible recommendation exports.
+- The batch file performs setup, artifact preparation, and app launch in one double-click flow on Windows. README, screenshot preview, git commit, and GitHub `main` are current.
+
+### Results
+
+- The 60-day temporal evaluation used 1,703 eligible customers. Jaccard similarity was selected: Precision@5 8.5%, Recall@5 3.1%, and macro F1@5 3.4%; it led the other four methods on F1@5. Results are model-quality measurements, not guarantees for individual recommendations.
+- The latest 147 products in the holdout had no training-period history and are reported as cold-start items. Future transactions are not used to fit or select each candidate's product similarities.
+- Overview and Explore now provide data-driven written readouts alongside their charts. The notebook prints the corresponding interpretation for EDA, RFM distributions, KMeans diagnostics/personas, shopper correlations, the similarity heatmap, and each recommendation model.
+- Desktop and 390-pixel phone screenshots were reviewed after the final chart/UI changes. The launcher run and browser flows succeeded; the final notebook executed 29 code cells without errors. The `main` push is the remaining completion step.
 

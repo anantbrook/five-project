@@ -39,8 +39,25 @@ def main() -> None:
     print(f"Products: {result['manifest']['products']:,}")
     print(f"KMeans clusters: {result['manifest']['n_clusters']}")
     print(f"Artifacts saved to: {args.output.resolve()}")
+    selected = result["recommendation_summary"]
+    print(
+        f"Selected recommender: {selected['selected_model']} "
+        f"(F1@5={result['recommendation_metrics'].iloc[0]['f1_at_5']:.3f}, "
+        f"{selected['evaluated_customers']:,} held-out customers)"
+    )
     print("Candidate cluster metrics:")
     print(result["metrics"].to_string(index=False, formatters={"inertia": "{:,.1f}".format, "silhouette": "{:.3f}".format}))
+    print("Temporal recommendation benchmark:")
+    columns = ["model", "precision_at_5", "recall_at_5", "f1_at_5", "catalog_coverage"]
+    print(
+        result["recommendation_metrics"][columns].to_string(
+            index=False,
+            formatters={
+                name: "{:.3f}".format
+                for name in ("precision_at_5", "recall_at_5", "f1_at_5", "catalog_coverage")
+            },
+        )
+    )
 
 
 if __name__ == "__main__":
