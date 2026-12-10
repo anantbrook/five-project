@@ -54,14 +54,14 @@ st.subheader("Popular products to try", icon=":material/trending_up:")
 popular = assets["catalog"].nlargest(8, "transaction_count")[
     ["Description", "transaction_count", "units_sold"]
 ].reset_index(drop=True)
-st.dataframe(
-    popular,
-    hide_index=True,
-    column_config={
-        "transaction_count": st.column_config.NumberColumn("Transactions", format="localized"),
-        "units_sold": st.column_config.NumberColumn("Units sold", format="localized"),
-    },
-    alt="Eight product descriptions with the most distinct invoice purchases",
-)
+with st.grid("auto", min_column_width=250, gap="small"):
+    for rank, (_, row) in enumerate(popular.iterrows(), start=1):
+        with st.container(border=True, height="stretch"):
+            st.caption(f"POPULAR ITEM {rank:02d}")
+            st.markdown(f"**{row['Description']}**")
+            st.caption(
+                f"{int(row['transaction_count']):,} invoices · "
+                f"{int(row['units_sold']):,} units sold"
+            )
 st.caption("Recommendations are associations in this dataset. They are a discovery aid, not a forecast of product quality or future demand.")
 

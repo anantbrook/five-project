@@ -24,6 +24,37 @@ DATA_PATH = ROOT / "online_retail.csv"
 ARTIFACT_DIR = ROOT / "artifacts"
 
 
+def partial_month_note(date_end: Any) -> str | None:
+    """Explain the final trend point when the source ends before month-end."""
+    final_date = pd.Timestamp(date_end)
+    if final_date.day == final_date.days_in_month:
+        return None
+    return f"The latest month is partial: source data ends on {final_date:%b %d, %Y}."
+
+
+def render_segment_profile_cards(profiles: pd.DataFrame) -> None:
+    """Show complete segment profiles in a grid that stacks cleanly on phones."""
+    badge_colors = {
+        "High-Value": "green",
+        "Regular": "blue",
+        "Occasional": "orange",
+        "At-Risk": "red",
+    }
+    total_customers = max(int(profiles["Customers"].sum()), 1)
+    with st.grid("auto", min_column_width=220, gap="small"):
+        for _, row in profiles.iterrows():
+            segment = str(row["Segment"])
+            customers = int(row["Customers"])
+            with st.container(border=True, height="stretch"):
+                st.badge(segment, icon=":material/groups:", color=badge_colors.get(segment, "gray"))
+                st.markdown(f"**{customers:,} customers · {customers / total_customers:.1%}**")
+                st.caption(
+                    f"Recency {float(row['Recency']):.1f} days · "
+                    f"Frequency {float(row['Frequency']):.1f} invoices"
+                )
+                st.caption(f"Monetary £{float(row['Monetary']):,.2f}")
+
+
 @st.cache_data(show_spinner="Reading and cleaning the retail transactions...")
 def load_project_data(path: str, modified_ns: int) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Cache the cleaned dataset; mtime invalidates the cache after CSV changes."""

@@ -7,7 +7,10 @@ from app_pages.common import (
     ensure_model_assets,
     get_overview_analytics,
     get_project_data,
+    partial_month_note,
+    render_segment_profile_cards,
 )
+from app_pages.charting import line_chart_options
 
 st.badge("Retail intelligence", icon=":material/insights:", color="green")
 st.title("Shopper Spectrum", icon=":material/shopping_bag:")
@@ -46,39 +49,14 @@ with trend_col:
         trend_column = "Revenue" if trend_metric == "Revenue" else "Transactions"
         trend_data = analytics["monthly"][["Month", trend_column]].copy()
         st.echarts_chart(
-            {
-                "animationDuration": 550,
-                "tooltip": {"trigger": "axis", "axisPointer": {"type": "line"}},
-                "grid": {"left": 18, "right": 18, "top": 24, "bottom": 18, "containLabel": True},
-                "dataset": {"source": trend_data},
-                "xAxis": {
-                    "type": "category",
-                    "boundaryGap": False,
-                    "name": "Month",
-                    "nameLocation": "middle",
-                    "nameGap": 28,
-                    "axisLabel": {"hideOverlap": True},
-                },
-                "yAxis": {
-                    "type": "value",
-                    "name": "Revenue (£)" if trend_metric == "Revenue" else "Invoices",
-                    "nameLocation": "middle",
-                    "nameGap": 48,
-                    "scale": True,
-                },
-                "series": [
-                    {
-                        "name": trend_metric,
-                        "type": "line",
-                        "smooth": 0.28,
-                        "showSymbol": True,
-                        "symbolSize": 7,
-                        "lineStyle": {"width": 3},
-                        "areaStyle": {"opacity": 0.12},
-                        "encode": {"x": "Month", "y": trend_column},
-                    }
-                ],
-            },
+            line_chart_options(
+                trend_data,
+                "Month",
+                trend_column,
+                "Revenue (£)" if trend_metric == "Revenue" else "Invoices",
+                smooth=0.28,
+                fill=True,
+            ),
             key="overview_monthly_trend",
             height=300,
             alt=(
@@ -87,6 +65,9 @@ with trend_col:
                 else "Monthly retail invoice volume across the dataset period"
             ),
         )
+        note = partial_month_note(summary["date_end"])
+        if note:
+            st.caption(note)
 with pulse_col:
     with st.container(border=True, height="stretch"):
         st.markdown("**Shopper pulse**")
@@ -111,11 +92,22 @@ with customer_col.container(border=True):
     if assets is not None:
         segment_mix = assets["profiles"][["Segment", "Customers"]].copy()
         segment_mix["Segment"] = segment_mix["Segment"].astype(str)
+        segment_order = ["High-Value", "Regular", "Occasional", "At-Risk"]
+        segment_mix["_order"] = segment_mix["Segment"].map({name: i for i, name in enumerate(segment_order)})
+        segment_mix = segment_mix.sort_values("_order").drop(columns="_order")
         st.echarts_chart(
             {
                 "animationDuration": 650,
                 "tooltip": {"trigger": "item"},
-                "legend": {"bottom": 0, "left": "center", "type": "scroll"},
+                "legend": {
+                    "bottom": 2,
+                    "left": "center",
+                    "type": "scroll",
+                    "itemWidth": 12,
+                    "itemHeight": 8,
+                    "itemGap": 8,
+                    "textStyle": {"fontSize": 10},
+                },
                 "dataset": {"source": segment_mix},
                 "series": [
                     {
@@ -124,8 +116,8 @@ with customer_col.container(border=True):
                         "radius": ["48%", "72%"],
                         "center": ["50%", "45%"],
                         "avoidLabelOverlap": True,
-                        "label": {"show": True, "formatter": "{d}%"},
-                        "labelLine": {"length": 10, "length2": 8},
+                        "label": {"show": False},
+                        "labelLine": {"show": False},
                         "encode": {
                             "itemName": "Segment",
                             "value": "Customers",
@@ -141,18 +133,7 @@ with customer_col.container(border=True):
 with profile_col.container(border=True):
     st.markdown("**Segment profiles**")
     if assets is not None:
-        st.dataframe(
-            assets["profiles"],
-            hide_index=True,
-            column_config={
-                "Customers": st.column_config.NumberColumn(format="localized"),
-                "Recency": st.column_config.NumberColumn(format="%.1f days"),
-                "Frequency": st.column_config.NumberColumn(format="%.1f invoices"),
-                "Monetary": st.column_config.NumberColumn(format="£%.2f"),
-            },
-            alt="Customer counts and average recency, invoice frequency, and spend by RFM segment",
-        )
-        st.caption("Average profile values are measured across each segment. Recency is in days.")
+        render_segment_profile_cards(assets["profiles"])
     else:
         st.caption("Generate the model artifacts once to see customer counts and average RFM values by segment.")
 

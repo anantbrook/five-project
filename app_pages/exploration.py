@@ -4,46 +4,20 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from app_pages.common import ensure_model_assets, get_exploration_analytics, get_project_data
-
-
-def line_chart_options(
-    data: pd.DataFrame,
-    x_column: str,
-    y_column: str,
-    y_axis_name: str,
-    *,
-    smooth: bool = False,
-    fill: bool = False,
-) -> dict[str, object]:
-    """Create a theme-aware, dataframe-backed ECharts line chart."""
-    series: dict[str, object] = {
-        "type": "line",
-        "name": y_axis_name,
-        "smooth": smooth,
-        "showSymbol": True,
-        "symbolSize": 6,
-        "lineStyle": {"width": 3},
-        "encode": {"x": x_column, "y": y_column},
-    }
-    if fill:
-        series["areaStyle"] = {"opacity": 0.1}
-    return {
-        "animationDuration": 450,
-        "tooltip": {"trigger": "axis", "axisPointer": {"type": "line"}},
-        "grid": {"left": 18, "right": 18, "top": 24, "bottom": 18, "containLabel": True},
-        "dataset": {"source": data[[x_column, y_column]]},
-        "xAxis": {
-            "type": "category",
-            "boundaryGap": False,
-            "name": x_column,
-            "nameLocation": "middle",
-            "nameGap": 28,
-            "axisLabel": {"hideOverlap": True},
-        },
-        "yAxis": {"type": "value", "name": y_axis_name, "scale": True},
-        "series": [series],
-    }
+from app_pages.charting import (
+    histogram_options,
+    horizontal_bar_options,
+    line_chart_options,
+    segment_scatter_options,
+    similarity_heatmap_options,
+)
+from app_pages.common import (
+    ensure_model_assets,
+    get_exploration_analytics,
+    get_project_data,
+    partial_month_note,
+    render_segment_profile_cards,
+)
 
 
 st.title("Explore purchase behavior", icon=":material/query_stats:")
@@ -57,12 +31,20 @@ with left:
     with st.container(border=True):
         st.markdown("**Transactions by country**")
         st.caption("Top markets ranked by distinct invoice count")
-        st.bar_chart(analytics["country"], x="Country", y="Transactions", horizontal=True, height=330, alt="Top twelve countries by unique invoice count")
+        st.echarts_chart(
+            horizontal_bar_options(analytics["country"], "Country", "Transactions", value_name="Invoices", category_width=110),
+            height=460,
+            alt="Twelve leading countries ranked by distinct invoice count",
+        )
 with right:
     with st.container(border=True):
         st.markdown("**Top-selling products**")
         st.caption("The most purchased items by total units")
-        st.bar_chart(analytics["products"], x="Description", y="Units", horizontal=True, height=330, alt="Fifteen product descriptions with the most units sold")
+        st.echarts_chart(
+            horizontal_bar_options(analytics["products"], "Description", "Units", value_name="Units sold", category_width=145),
+            height=460,
+            alt="Fifteen product descriptions ranked by total units sold",
+        )
 
 with st.container(border=True):
     st.subheader("Monthly purchase trend")
@@ -79,18 +61,29 @@ with st.container(border=True):
         height=320,
         alt="Monthly sales revenue across the observed dataset period",
     )
+    note = partial_month_note(clean["InvoiceDate"].max())
+    if note:
+        st.caption(note)
 
 left, right = st.columns(2, gap="large")
 with left:
     with st.container(border=True):
         st.subheader("Spend per invoice")
         st.caption("Log scale keeps high-value orders from hiding the rest")
-        st.bar_chart(analytics["transaction_hist"], x="log(1 + sales value)", y="Invoices", alt="Distribution of invoice values on a log one plus scale")
+        st.echarts_chart(
+            histogram_options(analytics["transaction_hist"], "log(1 + sales value)", "Invoices"),
+            height=280,
+            alt="Distribution of invoice values on a log one plus scale",
+        )
 with right:
     with st.container(border=True):
         st.subheader("Spend per customer")
         st.caption("Customer lifetime sales, shown on a log scale")
-        st.bar_chart(analytics["customer_hist"], x="log(1 + sales value)", y="Customers", alt="Distribution of customer lifetime spend on a log one plus scale")
+        st.echarts_chart(
+            histogram_options(analytics["customer_hist"], "log(1 + sales value)", "Customers"),
+            height=280,
+            alt="Distribution of customer lifetime spend on a log one plus scale",
+        )
 
 rfm = analytics["rfm"]
 st.subheader("Customer RFM distributions", icon=":material/stacked_bar_chart:")
@@ -105,7 +98,11 @@ for col, (key, title, log_scale) in zip(cols, rfm_charts):
     hist = analytics["rfm_histograms"][key]
     with col.container(border=True):
         st.markdown(f"**{title}**")
-        st.bar_chart(hist, x=hist.columns[0], y="Customers", alt=f"Distribution of customer {title.lower()}")
+        st.echarts_chart(
+            histogram_options(hist, hist.columns[0], "Customers"),
+            height=270,
+            alt=f"Distribution of customer {title.lower()}",
+        )
 
 assets = ensure_model_assets(clean)
 if assets is not None:
@@ -133,24 +130,18 @@ if assets is not None:
     profile_col, count_col = st.columns([1.35, 1], gap="large")
     with profile_col.container(border=True):
         st.markdown("**Average customer profile**")
-        st.dataframe(
-            assets["profiles"],
-            hide_index=True,
-            column_config={
-                "Recency": st.column_config.NumberColumn(format="%.1f"),
-                "Frequency": st.column_config.NumberColumn(format="%.1f"),
-                "Monetary": st.column_config.NumberColumn(format="£%.2f"),
-            },
-            alt="Mean RFM values and customer counts by interpreted segment",
-        )
+        render_segment_profile_cards(assets["profiles"])
     with count_col.container(border=True):
         st.markdown("**Customers by segment**")
-        st.bar_chart(
-            assets["profiles"],
-            x="Segment",
-            y="Customers",
-            color="#176B5C",
-            horizontal=True,
+        st.echarts_chart(
+            horizontal_bar_options(
+                assets["profiles"].sort_values("Customers"),
+                "Segment",
+                "Customers",
+                value_name="Customers",
+                category_width=110,
+            ),
+            height=260,
             alt="Customer counts across High-Value, Regular, Occasional, and At-Risk segments",
         )
     st.caption("Recency is days since the last purchase; frequency is distinct invoice count; monetary is sales value.")
@@ -163,7 +154,11 @@ if assets is not None:
     sample = rfm.sample(min(2000, len(rfm)), random_state=42)
     with st.container(border=True):
         st.subheader("Customer segments by purchase activity")
-        st.scatter_chart(sample, x="Frequency", y="Monetary", color="Segment", alt="Sample of customers by invoice frequency and monetary value, colored by their RFM segment")
+        st.echarts_chart(
+            segment_scatter_options(sample),
+            height=440,
+            alt="Sample of customers by invoice frequency and spend, colored by their RFM segment",
+        )
 
     st.subheader("Product recommendation similarity")
     catalog = assets["catalog"]
@@ -171,12 +166,31 @@ if assets is not None:
     indices = popular.index.to_numpy()
     matrix = assets["matrix"]
     similarity = (matrix[indices] @ matrix[indices].T).toarray()
-    heatmap = pd.DataFrame(similarity, index=popular["Description"], columns=popular["Description"])
-    st.dataframe(
-        heatmap.style.background_gradient(cmap="Blues", vmin=0, vmax=1).format("{:.2f}"),
+    names = popular["Description"].astype(str).tolist()
+    heatmap = pd.DataFrame(
+        [
+            {
+                "ProductIndex": row,
+                "RelatedIndex": col,
+                "Product": names[row],
+                "Related product": names[col],
+                "Similarity": float(similarity[row, col]),
+            }
+            for row in range(len(names))
+            for col in range(len(names))
+        ]
+    )
+    st.echarts_chart(
+        similarity_heatmap_options(heatmap, names),
+        height=540,
         alt="Cosine similarity between the twelve most purchased product descriptions",
     )
-    st.caption("Each matrix row represents one product and each column one customer. Similarity compares customer purchase patterns.")
+    st.caption("Each cell compares two products by the shoppers who bought them. Higher cosine similarity means more similar purchase patterns. Expand the product key to read the numbered axes.")
+    with st.expander("Product key · ranked by purchase count", icon=":material/list:"):
+        with st.grid("auto", min_column_width=260, gap="small"):
+            for rank, name in enumerate(names, start=1):
+                with st.container(border=True):
+                    st.markdown(f"**{rank:02d}** · {name}")
 else:
     st.caption("Cluster evaluation, cluster profiles, scatter plot, and similarity heatmap appear after the model artifacts are generated.")
 

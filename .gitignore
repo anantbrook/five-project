@@ -7,4 +7,5 @@ artifacts/
 .streamlit/secrets.toml
 shopper_spectrum_artifacts.zip
 .playwright-mcp/
+tmp/
 

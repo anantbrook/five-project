@@ -32,16 +32,16 @@ Open [`shopper_spectrum_analysis.ipynb`](output/jupyter-notebook/shopper_spectru
 
 ## App pages
 
-- **Overview**: retail KPIs, an interactive revenue/invoice trend, repeat-customer share, top market and product, model-backed RFM segment pie, and segment profiles.
-- **Explore behavior**: country and product activity, interactive monthly revenue, spend and RFM distributions, animated cluster diagnostic lines, segment profiles, a customer scatter plot, and a product similarity heatmap.
-- **Customer segments**: enter recency, invoice frequency, and monetary value to predict a customer segment and review the customer mix.
-- **Product discovery**: enter a product description to see up to five similar products as ranked recommendation cards.
+- **Overview**: retail KPIs, an interactive revenue/invoice trend, repeat-customer share, top market and product, a model-backed RFM segment pie, and responsive segment profile cards.
+- **Explore behavior**: country and product activity, an interactive monthly revenue trend, spend and RFM distributions, cluster diagnostics, segment profiles, a log-scale customer scatter plot, and an item similarity heatmap. The heatmap uses numbered axes on narrow screens; hover details and its product key show full names.
+- **Customer segments**: enter recency, invoice frequency, and monetary value to predict a customer segment and review the customer mix. Predictions outside the observed customer range include a clear extrapolation note; profile cards keep every RFM value visible on phones.
+- **Product discovery**: enter a product description to see up to five similar products as ranked recommendation cards. Popular items use responsive cards that stay readable on phones.
 
-The dashboard uses a local light/dark theme, theme-aware interactive charts, and caches the cleaned dataset and chart summaries by source-file modification time. It does not need machine-specific file paths or hosted font downloads. If model artifacts are missing or stale, the overview offers a one-time rebuild action before showing model-backed segment charts.
+The dashboard uses a local light/dark theme, theme-aware interactive charts, and caches the cleaned dataset and chart summaries by source-file modification time. Monthly charts identify the partial final month so it is not mistaken for a complete month. It does not need machine-specific file paths or hosted font downloads. If model artifacts are missing or stale, the overview offers a one-time rebuild action before showing model-backed segment charts.
 
 ## Analysis workflow
 
-The notebook at [`output/jupyter-notebook/shopper_spectrum_analysis.ipynb`](output/jupyter-notebook/shopper_spectrum_analysis.ipynb) documents the data audit, cleaning, EDA, RFM modeling, evaluation, cluster interpretation, and recommendation similarity analysis. It runs independently of the app package, so it can also run when opened by itself in Colab.
+The notebook at [`output/jupyter-notebook/shopper_spectrum_analysis.ipynb`](output/jupyter-notebook/shopper_spectrum_analysis.ipynb) documents the data audit, cleaning, EDA, RFM modeling, evaluation, cluster interpretation, and recommendation similarity analysis. Its plots use the same ordered segment colors as the app, compare invoice and customer spend as separately normalized distributions, and mark the incomplete final month. It runs independently of the app package, so it can also run when opened by itself in Colab.
 
 The reusable implementation is in [`shopper_spectrum/core.py`](shopper_spectrum/core.py). `train_models.py` is the command-line entry point for saving the app assets.
 
