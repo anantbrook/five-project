@@ -2,6 +2,8 @@
 
 Customer segmentation and item-based product recommendations for the supplied online retail data.
 
+![Shopper Spectrum dashboard showing retail KPIs, monthly revenue, and customer insights](docs/dashboard-preview.png)
+
 See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full system map, data/artifact contracts, and completion criteria.
 
 ## Windows quick start
