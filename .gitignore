@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+artifacts/
+.ipynb_checkpoints/
+.streamlit/secrets.toml
+shopper_spectrum_artifacts.zip
+.playwright-mcp/
+
