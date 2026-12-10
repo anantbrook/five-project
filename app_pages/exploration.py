@@ -6,6 +6,46 @@ import streamlit as st
 
 from app_pages.common import ensure_model_assets, get_exploration_analytics, get_project_data
 
+
+def line_chart_options(
+    data: pd.DataFrame,
+    x_column: str,
+    y_column: str,
+    y_axis_name: str,
+    *,
+    smooth: bool = False,
+    fill: bool = False,
+) -> dict[str, object]:
+    """Create a theme-aware, dataframe-backed ECharts line chart."""
+    series: dict[str, object] = {
+        "type": "line",
+        "name": y_axis_name,
+        "smooth": smooth,
+        "showSymbol": True,
+        "symbolSize": 6,
+        "lineStyle": {"width": 3},
+        "encode": {"x": x_column, "y": y_column},
+    }
+    if fill:
+        series["areaStyle"] = {"opacity": 0.1}
+    return {
+        "animationDuration": 450,
+        "tooltip": {"trigger": "axis", "axisPointer": {"type": "line"}},
+        "grid": {"left": 18, "right": 18, "top": 24, "bottom": 18, "containLabel": True},
+        "dataset": {"source": data[[x_column, y_column]]},
+        "xAxis": {
+            "type": "category",
+            "boundaryGap": False,
+            "name": x_column,
+            "nameLocation": "middle",
+            "nameGap": 28,
+            "axisLabel": {"hideOverlap": True},
+        },
+        "yAxis": {"type": "value", "name": y_axis_name, "scale": True},
+        "series": [series],
+    }
+
+
 st.title("Explore purchase behavior", icon=":material/query_stats:")
 st.markdown("Move from market-level activity to customer value and product relationships.")
 
@@ -26,7 +66,19 @@ with right:
 
 with st.container(border=True):
     st.subheader("Monthly purchase trend")
-    st.line_chart(analytics["monthly"], x="Month", y="Revenue", color="#A94325", alt="Monthly sales revenue across the observed dataset period")
+    st.echarts_chart(
+        line_chart_options(
+            analytics["monthly"],
+            "Month",
+            "Revenue",
+            "Revenue (£)",
+            smooth=True,
+            fill=True,
+        ),
+        key="exploration_monthly_revenue",
+        height=320,
+        alt="Monthly sales revenue across the observed dataset period",
+    )
 
 left, right = st.columns(2, gap="large")
 with left:
@@ -63,10 +115,20 @@ if assets is not None:
     inertia_col, silhouette_col = st.columns(2, gap="large")
     with inertia_col.container(border=True):
         st.markdown("**Elbow view**")
-        st.line_chart(assets["metrics"], x="k", y="inertia", color="#176B5C", alt="KMeans inertia falls as the number of clusters increases; compare the elbow")
+        st.echarts_chart(
+            line_chart_options(assets["metrics"], "k", "inertia", "Inertia"),
+            key="cluster_inertia_chart",
+            height=280,
+            alt="KMeans inertia decreases as candidate cluster counts increase",
+        )
     with silhouette_col.container(border=True):
         st.markdown("**Silhouette comparison**")
-        st.line_chart(assets["metrics"], x="k", y="silhouette", color="#A94325", alt="Sampled silhouette score by candidate cluster count")
+        st.echarts_chart(
+            line_chart_options(assets["metrics"], "k", "silhouette", "Silhouette score"),
+            key="cluster_silhouette_chart",
+            height=280,
+            alt="Sampled silhouette score for each candidate cluster count",
+        )
 
     profile_col, count_col = st.columns([1.35, 1], gap="large")
     with profile_col.container(border=True):

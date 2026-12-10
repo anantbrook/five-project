@@ -45,7 +45,9 @@ flowchart LR
    - Use the same filenames and manifest fields from the CLI, app setup action, and notebook.
 
 5. **User interfaces**
-   - Streamlit pages: overview/data quality, EDA, segment prediction, and product recommendations.
+   - Streamlit overview: KPIs, a selectable revenue/invoice trend, a model-backed RFM segment pie, and segment profiles.
+   - Streamlit pages: overview/data quality, EDA, segment prediction, and product recommendations; model setup is available from the overview when artifacts are missing or stale.
+   - Use theme-aware ECharts for interactive time series and cluster diagnostics, while retaining native Streamlit controls and responsive cards.
    - Notebook: self-contained local/Colab analysis with CSV discovery/upload, plots, evaluation, and app-compatible artifact export.
    - Windows launcher: create `.venv`, install requirements, then train, launch the app, or open the notebook.
 

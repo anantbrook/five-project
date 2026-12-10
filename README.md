@@ -32,12 +32,12 @@ Open [`shopper_spectrum_analysis.ipynb`](output/jupyter-notebook/shopper_spectru
 
 ## App pages
 
-- **Overview**: retail KPIs, monthly sales, repeat-customer share, top market and product, plus an expandable source-quality summary.
-- **Explore behavior**: country and product activity, monthly revenue, spend and RFM distributions, cluster diagnostics, segment profiles, a customer scatter plot, and a product similarity heatmap.
+- **Overview**: retail KPIs, an interactive revenue/invoice trend, repeat-customer share, top market and product, model-backed RFM segment pie, and segment profiles.
+- **Explore behavior**: country and product activity, interactive monthly revenue, spend and RFM distributions, animated cluster diagnostic lines, segment profiles, a customer scatter plot, and a product similarity heatmap.
 - **Customer segments**: enter recency, invoice frequency, and monetary value to predict a customer segment and review the customer mix.
 - **Product discovery**: enter a product description to see up to five similar products as ranked recommendation cards.
 
-The dashboard uses a local light/dark theme and caches the cleaned dataset and chart summaries by source-file modification time. It does not need machine-specific file paths or hosted font downloads.
+The dashboard uses a local light/dark theme, theme-aware interactive charts, and caches the cleaned dataset and chart summaries by source-file modification time. It does not need machine-specific file paths or hosted font downloads. If model artifacts are missing or stale, the overview offers a one-time rebuild action before showing model-backed segment charts.
 
 ## Analysis workflow
 
