@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import streamlit as st
-import tensorflow as tf
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent
@@ -51,14 +50,16 @@ st.markdown(
 
 @st.cache_resource(show_spinner="Loading the plant health model…")
 def load_artifacts(model_path: str, label_path: str):
+    import tensorflow as tf
+
     model = tf.keras.models.load_model(model_path, compile=False)
     class_names = json.loads(Path(label_path).read_text(encoding="utf-8"))
     if len(class_names) != int(model.output_shape[-1]):
         raise ValueError("The saved model and class label file have different class counts.")
-    return model, class_names
+    return model, class_names, tf
 
 
-def make_gradcam(model: tf.keras.Model, batch: np.ndarray, class_index: int):
+def make_gradcam(model, batch: np.ndarray, class_index: int, tf):
     backbone = next(
         (
             layer
@@ -151,7 +152,7 @@ if not MODEL_PATH.is_file() or not LABEL_PATH.is_file():
     st.stop()
 
 try:
-    model, class_names = load_artifacts(str(MODEL_PATH), str(LABEL_PATH))
+    model, class_names, tf = load_artifacts(str(MODEL_PATH), str(LABEL_PATH))
 except Exception as exc:
     st.error(f"The saved model could not be loaded. Run the notebook again to rebuild the model files. Details: {exc}")
     st.stop()
@@ -175,7 +176,7 @@ if uploaded is not None:
             elapsed_ms = (time.perf_counter() - started) * 1000
             order = np.argsort(scores)[::-1][: min(3, len(class_names))]
             try:
-                heatmap = make_gradcam(model, batch, int(order[0]))
+                heatmap = make_gradcam(model, batch, int(order[0]), tf)
             except Exception:
                 heatmap = None
 
