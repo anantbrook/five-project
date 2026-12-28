@@ -16,6 +16,6 @@ The first run takes longer because it installs dependencies and trains the model
 
 Upload the project or mount Google Drive, then set `DATA_DIR` in the notebook to the directory directly containing class folders. The notebook also supports uploading a dataset ZIP. Select a GPU runtime for faster training.
 
-The brief describes about 54,000 images and 38 classes. The local tree has 15 classes and 20,639 images per copy, with an identically structured nested copy. The notebook inspects the selected directory and uses its immediate class folders.
+The brief describes about 54,000 images and 38 classes. The local tree has 15 classes and 20,638 supported images per copy, with an identically structured nested copy. One extensionless file is ignored. The notebook inspects the selected directory and uses its immediate class folders. The app and notebook include a labeled example leaf photo and a class distribution chart with an explanation of the imbalance.
 
 The notebook saves each trained model, the selected model, and the generated reports and charts in `models/` and `outputs/`. Predictions and confidence scores are experimental. Treatment recommendations require separate review by a local agriculture expert.

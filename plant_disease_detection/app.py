@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parent
 MODEL_DIR = Path(os.environ.get("PLANT_MODEL_DIR", ROOT / "models")).resolve()
 MODEL_PATH = MODEL_DIR / "best_model.keras"
 LABEL_PATH = MODEL_DIR / "class_names.json"
+ASSET_DIR = ROOT / "assets"
+EXAMPLE_PHOTO_PATH = ASSET_DIR / "example_tomato_late_blight.jpg"
+CLASS_CHART_PATH = ASSET_DIR / "class_distribution.png"
 IMAGE_SIZE = (224, 224)
 LOW_CONFIDENCE = 0.55
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
@@ -142,6 +145,31 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+if EXAMPLE_PHOTO_PATH.is_file() and CLASS_CHART_PATH.is_file():
+    st.markdown('<div class="section-label">Inside the training data</div>', unsafe_allow_html=True)
+    st.subheader("The model learns from labeled leaf photos")
+    photo_column, chart_column = st.columns([0.8, 1.2], gap="large")
+    with photo_column:
+        st.image(
+            EXAMPLE_PHOTO_PATH,
+            caption="Example training image · Tomato late blight",
+            use_container_width=True,
+        )
+    with chart_column:
+        st.markdown("### Class coverage varies")
+        st.markdown(
+            "The smallest class is **Potato healthy** with 152 images. "
+            "The largest is **Tomato yellow leaf curl virus** with 3,208 images. "
+            "Uneven counts can hide weak results on smaller classes."
+        )
+        st.markdown(
+            "Training uses class weights. The notebook compares accuracy with macro F1 and per-class scores to show how each class performs."
+        )
+    st.image(CLASS_CHART_PATH, caption="Supported image files in each local class", use_container_width=True)
+    st.info(
+        "This chart shows the 15 supported classes in the current local dataset. The project brief describes 38 classes, so results from this folder cover a smaller subset."
+    )
 
 if not MODEL_PATH.is_file() or not LABEL_PATH.is_file():
     st.warning("The trained model is not ready yet.")
