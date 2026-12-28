@@ -1,5 +1,9 @@
 .venv/
 __pycache__/
 .ipynb_checkpoints/
+outputs/quick_test/
+outputs/quick_test_run.ipynb
+outputs/training_run.ipynb
+outputs/uv-install*.log
 PlantVillage/
 *.zip
