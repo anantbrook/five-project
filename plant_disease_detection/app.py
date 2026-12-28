@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -10,8 +11,9 @@ import tensorflow as tf
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent
-MODEL_PATH = ROOT / "models" / "best_model.keras"
-LABEL_PATH = ROOT / "models" / "class_names.json"
+MODEL_DIR = Path(os.environ.get("PLANT_MODEL_DIR", ROOT / "models")).resolve()
+MODEL_PATH = MODEL_DIR / "best_model.keras"
+LABEL_PATH = MODEL_DIR / "class_names.json"
 IMAGE_SIZE = (224, 224)
 LOW_CONFIDENCE = 0.55
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024

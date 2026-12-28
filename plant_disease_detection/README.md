@@ -10,7 +10,7 @@ Portable TensorFlow notebook and Streamlit app for the plant disease classes ava
 4. The notebook saves the model under `models/` and reports and graphs under `outputs/`.
 5. Double-click `run_project.bat` to install dependencies, train all three models when no saved model exists, and start the app.
 
-The first run takes longer because it installs dependencies and trains the models. Later runs start the app with the saved model. Run `run_project.bat --retrain` to retrain and replace the model and reports.
+The first run takes longer because it installs dependencies and trains the models. Later runs start the app with the saved model. Run `run_project.bat --retrain` to retrain and replace the model and reports. Run `run_project.bat --smoke-test` to train on a small balanced sample, check the full notebook pipeline, and open the app with the smoke-test model.
 
 ## Google Colab
 
