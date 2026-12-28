@@ -21,3 +21,5 @@ Upload the project or mount Google Drive, then set `DATA_DIR` in the notebook to
 The brief describes about 54,000 images and 38 classes. The local tree has 15 classes and 20,638 supported images per copy, with an identically structured nested copy. One extensionless file is ignored. The notebook inspects the selected directory and uses its immediate class folders. The app and notebook include a labeled example leaf photo and a class distribution chart with an explanation of the imbalance.
 
 The notebook saves each trained model, the selected model, class names, preprocessing metadata, and generated reports and charts in `models/` and `outputs/`. Predictions and confidence scores are experimental. Treatment recommendations require separate review by a local agriculture expert.
+
+Open `site_preview.html` for a self-contained interactive design preview with a local photo preview, class search, crop filter, and dataset counts. It does not run inference; use the Streamlit app after the notebook has exported trained model weights.
