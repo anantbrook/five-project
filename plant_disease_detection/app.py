@@ -1,70 +1,221 @@
-from pathlib import Path
+from __future__ import annotations
+
 import json
+import time
+from pathlib import Path
 
 import numpy as np
 import streamlit as st
 import tensorflow as tf
-from PIL import Image
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "best_model.keras"
 LABEL_PATH = ROOT / "models" / "class_names.json"
-SIZE = (224, 224)
+IMAGE_SIZE = (224, 224)
+LOW_CONFIDENCE = 0.55
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 
-st.set_page_config(page_title="Plant Disease Detection", page_icon="🌿", layout="centered")
-st.title("Plant Disease Detection")
-st.write("Upload a clear leaf image to see the model's top predictions.")
+st.set_page_config(
+    page_title="Leaf Lens | Plant Health",
+    page_icon="🌱",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
-if not MODEL_PATH.exists() or not LABEL_PATH.exists():
-    st.info("No trained model is available yet. Run the training notebook and keep its exported files in the models folder.")
-    st.stop()
+st.markdown(
+    """
+    <style>
+    :root { --leaf: #176b4b; --leaf-light: #e8f3ed; --ink: #17221d; --muted: #58665e; }
+    .block-container { max-width: 1180px; padding-top: 2rem; padding-bottom: 3rem; }
+    [data-testid="stAppViewContainer"] { background: #f7f8f5; }
+    [data-testid="stSidebar"] { background: #eef3ee; border-right: 1px solid #dce6de; }
+    .hero { padding: 2rem 2.2rem; border-radius: 22px; color: white;
+      background: linear-gradient(115deg, #123f31 0%, #176b4b 58%, #3d8b5d 100%); margin-bottom: 1.4rem; }
+    .hero h1 { color: white; font-size: clamp(2rem, 4vw, 3.1rem); margin: 0 0 .45rem; letter-spacing: -.04em; }
+    .hero p { color: #e0eee5; font-size: 1.05rem; margin: 0; max-width: 680px; }
+    .eyebrow { color: #c7e7d1; text-transform: uppercase; letter-spacing: .14em; font-size: .72rem; font-weight: 700; }
+    .section-label { color: var(--leaf); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: .72rem; }
+    .result-card { background: white; border: 1px solid #dce6de; border-radius: 16px; padding: 1.15rem 1.25rem; }
+    .result-name { color: var(--ink); font-size: 1.16rem; font-weight: 700; margin: .2rem 0; }
+    .small-copy { color: var(--muted); font-size: .88rem; }
+    div[data-testid="stMetric"] { background: white; border: 1px solid #dce6de; padding: 1rem; border-radius: 14px; }
+    div[data-testid="stFileUploader"] { background: white; border-radius: 16px; border: 1px solid #dce6de; padding: .4rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-@st.cache_resource
-def load_artifacts():
-    model = tf.keras.models.load_model(MODEL_PATH)
-    labels = json.loads(LABEL_PATH.read_text(encoding="utf-8"))
-    return model, labels
 
-def make_gradcam(model, batch, class_index):
-    backbone = next((layer for layer in model.layers if isinstance(layer, tf.keras.Model) and layer.name != "augmentation"), None)
-    target = backbone.output if backbone is not None else next(
-        (layer.output for layer in reversed(model.layers) if isinstance(layer, tf.keras.layers.Conv2D)), None
+@st.cache_resource(show_spinner="Loading the plant health model…")
+def load_artifacts(model_path: str, label_path: str):
+    model = tf.keras.models.load_model(model_path, compile=False)
+    class_names = json.loads(Path(label_path).read_text(encoding="utf-8"))
+    if len(class_names) != int(model.output_shape[-1]):
+        raise ValueError("The saved model and class label file have different class counts.")
+    return model, class_names
+
+
+def make_gradcam(model: tf.keras.Model, batch: np.ndarray, class_index: int):
+    backbone = next(
+        (
+            layer
+            for layer in model.layers
+            if isinstance(layer, tf.keras.Model) and layer.name != "augmentation"
+        ),
+        None,
     )
-    if target is None:
-        return None
-    probe = tf.keras.Model(model.inputs, [target, model.output])
+    if backbone is not None:
+        feature_tensor = backbone.output
+    else:
+        convolution = next(
+            (
+                layer
+                for layer in reversed(model.layers)
+                if isinstance(layer, tf.keras.layers.Conv2D)
+            ),
+            None,
+        )
+        if convolution is None:
+            return None
+        feature_tensor = convolution.output
+
+    grad_model = tf.keras.Model(model.inputs, [feature_tensor, model.output])
     with tf.GradientTape() as tape:
-        feature_map, predictions = probe(batch, training=False)
-        score = predictions[:, class_index]
-    gradients = tape.gradient(score, feature_map)
-    weights = tf.reduce_mean(gradients, axis=(0, 1, 2))
-    heatmap = tf.maximum(tf.reduce_sum(feature_map[0] * weights, axis=-1), 0)
+        feature_map, predictions = grad_model(batch, training=False)
+        class_score = predictions[:, class_index]
+    gradients = tape.gradient(class_score, feature_map)
+    if gradients is None:
+        return None
+    channel_weights = tf.reduce_mean(gradients, axis=(0, 1, 2))
+    heatmap = tf.maximum(tf.reduce_sum(feature_map[0] * channel_weights, axis=-1), 0)
     return heatmap / (tf.reduce_max(heatmap) + 1e-8)
 
-model, labels = load_artifacts()
-uploaded = st.file_uploader("Leaf image", type=["jpg", "jpeg", "png"])
-if uploaded:
+
+def readable_label(label: str) -> str:
+    return label.replace("___", " — ").replace("__", " — ").replace("_", " ")
+
+
+def crop_name(label: str) -> str:
+    return label.split("___")[0].split("__")[0].split("_")[0].replace("bell", "pepper").title()
+
+
+def plt_colormap(heatmap: np.ndarray) -> np.ndarray:
+    import matplotlib.pyplot as plt
+
+    return plt.get_cmap("turbo")(heatmap)[..., :3]
+
+
+def care_note(label: str) -> str:
+    crop = crop_name(label)
+    if "healthy" in label.lower():
+        return f"The model classifies this {crop.lower()} leaf as healthy. Continue routine monitoring."
+    return (
+        f"Inspect nearby {crop.lower()} leaves and compare symptoms. Confirm the result with a local "
+        "agriculture expert before choosing treatment."
+    )
+
+
+with st.sidebar:
+    st.markdown("### 🌱 Leaf Lens")
+    st.caption("A research preview for leaf image classification")
+    st.divider()
+    st.markdown("**How it works**")
+    st.markdown("1. Upload one clear leaf photo.\n2. Review the top three model predictions.\n3. Use the attention map as a visual aid.")
+    st.divider()
+    st.markdown("**Supported data**")
+    st.caption("The model recognizes only the disease and healthy classes represented in its training dataset.")
+    st.caption("Use JPG, JPEG, or PNG images up to 15 MB.")
+    st.divider()
+    st.caption("Model outputs are experimental and do not replace a crop health assessment.")
+
+st.markdown(
+    """
+    <section class="hero">
+      <div class="eyebrow">Computer vision for crop care</div>
+      <h1>See what your leaf may be telling you.</h1>
+      <p>Upload a leaf photo to explore the model’s likely class, confidence, and the image regions that influenced its prediction.</p>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
+
+if not MODEL_PATH.is_file() or not LABEL_PATH.is_file():
+    st.warning("The trained model is not ready yet.")
+    st.markdown(
+        "Run `run_project.bat` from this folder to prepare the environment, train the models, and start the app. "
+        "For Google Colab, run the notebook through its export cell and place `best_model.keras` and `class_names.json` in `models`."
+    )
+    st.stop()
+
+try:
+    model, class_names = load_artifacts(str(MODEL_PATH), str(LABEL_PATH))
+except Exception as exc:
+    st.error(f"The saved model could not be loaded. Run the notebook again to rebuild the model files. Details: {exc}")
+    st.stop()
+
+st.markdown('<div class="section-label">Image check</div>', unsafe_allow_html=True)
+st.subheader("Start with a clear leaf photo")
+st.write("Use a sharp, well-lit image with one leaf filling most of the frame.")
+uploaded = st.file_uploader("Choose a leaf image", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+
+if uploaded is not None:
+    if uploaded.size > MAX_UPLOAD_BYTES:
+        st.error("This image is larger than 15 MB. Choose a smaller image and try again.")
+        st.stop()
     try:
-        image = Image.open(uploaded).convert("RGB")
-        st.image(image, caption="Uploaded image", use_container_width=True)
-        x = np.asarray(image.resize(SIZE), dtype=np.float32)[None, ...]
-        scores = model.predict(x, verbose=0)[0]
-        order = np.argsort(scores)[::-1][:3]
-        st.subheader("Top predictions")
-        for index in order:
-            st.write(f"{labels[index]} — {scores[index]:.1%}")
-        winner = labels[int(order[0])]
-        crop = winner.split("___")[0].split("__")[0].split("_")[0].replace("bell", "pepper").title()
-        if "healthy" in winner.lower():
-            st.info(f"{crop}: the model classified this leaf as healthy. Continue routine monitoring.")
-        else:
-            st.info(f"{crop}: inspect nearby leaves and confirm symptoms with a local agriculture expert before choosing treatment.")
-        heatmap = make_gradcam(model, x, int(order[0]))
+        image = ImageOps.exif_transpose(Image.open(uploaded)).convert("RGB")
+        resized = image.resize(IMAGE_SIZE, Image.Resampling.BILINEAR)
+        batch = np.asarray(resized, dtype=np.float32)[None, ...]
+        with st.spinner("Reading the image and preparing the visual explanation…"):
+            started = time.perf_counter()
+            scores = model(batch, training=False).numpy()[0]
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            order = np.argsort(scores)[::-1][: min(3, len(class_names))]
+            try:
+                heatmap = make_gradcam(model, batch, int(order[0]))
+            except Exception:
+                heatmap = None
+
+        st.divider()
+        st.markdown('<div class="section-label">Your result</div>', unsafe_allow_html=True)
+        left, right = st.columns([1, 1.15], gap="large")
+        with left:
+            st.image(image, caption="Uploaded leaf", use_container_width=True)
+        with right:
+            top_index = int(order[0])
+            confidence = float(scores[top_index])
+            st.markdown("#### Most likely class")
+            st.markdown(
+                f'<div class="result-card"><div class="result-name">{readable_label(class_names[top_index])}</div>'
+                f'<div class="small-copy">Model confidence · {confidence:.1%}</div></div>',
+                unsafe_allow_html=True,
+            )
+            st.progress(min(max(confidence, 0.0), 1.0), text="Prediction confidence")
+            if confidence < LOW_CONFIDENCE:
+                st.warning("The model is uncertain. Try a sharper photo with one leaf clearly visible.")
+            st.info(care_note(class_names[top_index]))
+
+        st.markdown("#### Other likely classes")
+        columns = st.columns(len(order))
+        for column, index in zip(columns, order):
+            with column:
+                st.metric(readable_label(class_names[int(index)]), f"{float(scores[index]):.1%}")
+
         if heatmap is not None:
-            heatmap = tf.image.resize(heatmap[..., None], SIZE).numpy()[..., 0]
-            st.image(heatmap, caption="Grad-CAM attention map", clamp=True)
-        if float(scores[order[0]]) < 0.55:
-            st.warning("The model is uncertain. Try a sharper image with one leaf clearly visible.")
-        st.caption("Experimental predictions trained on PlantVillage images. Confirm disease identification with a qualified local expert.")
-    except Exception as exc:
-        st.error(f"Could not read this image: {exc}")
+            heat = tf.image.resize(heatmap[..., None], IMAGE_SIZE).numpy()[..., 0]
+            color_map = (plt_colormap(heat) * 255).astype(np.uint8)
+            base = np.asarray(resized, dtype=np.float32)
+            overlay = Image.fromarray(np.clip(base * 0.58 + color_map * 0.42, 0, 255).astype(np.uint8))
+            st.markdown("#### What influenced the prediction")
+            st.caption("Grad-CAM highlights image regions that influenced this model output. It is a visual aid, not proof of a diagnosis.")
+            st.image(overlay, caption="Leaf image with model attention overlay", use_container_width=True)
+        else:
+            st.caption("The class prediction is available. An attention map could not be created for this model run.")
+
+        st.caption(f"Inference time: {elapsed_ms:.0f} ms · Classes available: {len(class_names)}")
+    except (OSError, ValueError, tf.errors.OpError) as exc:
+        st.error(f"This image could not be processed. Choose a valid JPG, JPEG, or PNG file. Details: {exc}")
+
+st.divider()
+st.caption("PlantVillage images are the training source. Results may differ on field photos, lighting, camera quality, or symptoms not included in the dataset.")
