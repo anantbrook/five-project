@@ -154,7 +154,8 @@ if EXAMPLE_PHOTO_PATH.is_file() and CLASS_CHART_PATH.is_file():
         st.image(
             EXAMPLE_PHOTO_PATH,
             caption="Example training image · Tomato late blight",
-            use_container_width=True,
+            alt="Tomato leaf example from the labeled training dataset",
+            width="stretch",
         )
     with chart_column:
         st.markdown("### Class coverage varies")
@@ -166,7 +167,12 @@ if EXAMPLE_PHOTO_PATH.is_file() and CLASS_CHART_PATH.is_file():
         st.markdown(
             "Training uses class weights. The notebook compares accuracy with macro F1 and per-class scores to show how each class performs."
         )
-    st.image(CLASS_CHART_PATH, caption="Supported image files in each local class", use_container_width=True)
+    st.image(
+        CLASS_CHART_PATH,
+        caption="Supported image files in each local class",
+        alt="Horizontal bar chart comparing image counts across 15 plant disease classes",
+        width="stretch",
+    )
     st.info(
         "This chart shows the 15 supported classes in the current local dataset. The project brief describes 38 classes, so results from this folder cover a smaller subset."
     )
@@ -212,7 +218,12 @@ if uploaded is not None:
         st.markdown('<div class="section-label">Your result</div>', unsafe_allow_html=True)
         left, right = st.columns([1, 1.15], gap="large")
         with left:
-            st.image(image, caption="Uploaded leaf", use_container_width=True)
+            st.image(
+                image,
+                caption="Uploaded leaf",
+                alt="Uploaded leaf photo being classified",
+                width="stretch",
+            )
         with right:
             top_index = int(order[0])
             confidence = float(scores[top_index])
@@ -240,7 +251,12 @@ if uploaded is not None:
             overlay = Image.fromarray(np.clip(base * 0.58 + color_map * 0.42, 0, 255).astype(np.uint8))
             st.markdown("#### What influenced the prediction")
             st.caption("Grad-CAM highlights image regions that influenced this model output. It is a visual aid, not proof of a diagnosis.")
-            st.image(overlay, caption="Leaf image with model attention overlay", use_container_width=True)
+            st.image(
+                overlay,
+                caption="Leaf image with model attention overlay",
+                alt="Grad-CAM overlay showing image regions that influenced the prediction",
+                width="stretch",
+            )
         else:
             st.caption("The class prediction is available. An attention map could not be created for this model run.")
 

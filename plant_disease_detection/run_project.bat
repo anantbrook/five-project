@@ -3,13 +3,18 @@ setlocal
 cd /d "%~dp0"
 set "UV_HTTP_TIMEOUT=600"
 set "UV_HTTP_RETRIES=8"
+if exist ".venv\Scripts\python.exe" goto :venv_ready
 where py >nul 2>nul
 if errorlevel 1 (
-  echo Python 3.11 or 3.12 is required for TensorFlow. Install it and enable Add Python to PATH.
-  pause
-  exit /b 1
+  echo Python Launcher not found. Checking for uv to provision Python 3.12.
+  where uv >nul 2>nul
+  if errorlevel 1 goto :python_missing
+  uv python install 3.12
+  if errorlevel 1 goto :failed
+  uv venv --python 3.12 .venv
+  if errorlevel 1 goto :failed
+  goto :venv_ready
 )
-if exist ".venv\Scripts\python.exe" goto :venv_ready
 py -3.11 -c "import sys" >nul 2>nul
 if not errorlevel 1 goto :create_py311
 py -3.12 -c "import sys" >nul 2>nul
@@ -38,7 +43,7 @@ if errorlevel 1 goto :failed
 python -m pip --version >nul 2>nul
 if errorlevel 1 python -m ensurepip --upgrade
 if errorlevel 1 goto :failed
-python -c "import tensorflow, streamlit, nbconvert" >nul 2>nul
+python -c "import tensorflow, streamlit, nbconvert, sklearn, matplotlib, pandas, numpy, PIL, tabulate" >nul 2>nul
 if errorlevel 1 (
   where uv >nul 2>nul
   if not errorlevel 1 (
@@ -91,3 +96,6 @@ exit /b 0
 echo Setup or launch failed. Review the error above.
 pause
 exit /b 1
+:python_missing
+echo Install Python 3.11 or 3.12, or install uv to provision a supported runtime.
+goto :failed
