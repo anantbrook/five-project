@@ -8,9 +8,9 @@ Portable TensorFlow notebook and Streamlit app for the plant disease classes ava
 2. Keep the dataset in a `PlantVillage` folder beside this project directory. Each class must be a folder containing images.
 3. Open `notebooks/plant_disease_detection.ipynb` in Jupyter or Google Colab and run training. A GPU is recommended.
 4. The notebook saves the model under `models/` and reports and graphs under `outputs/`.
-5. Double-click `run_project.bat` to install dependencies and start the app.
+5. Double-click `run_project.bat` to install dependencies, train all three models, save the executed notebook and outputs, then start the app.
 
-The batch file installs and launches the app. Training should be run from the notebook because it requires a dataset and may take substantial time.
+The first run takes longer because it installs dependencies and trains the models. Later runs retrain them so the saved model and metrics match the current dataset and notebook settings.
 
 ## Google Colab
 
